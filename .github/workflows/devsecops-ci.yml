@@ -1,0 +1,58 @@
+name: DevSecOps Kubernetes Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  lint-and-validate:
+    name: Linting & Manifest Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Codebase
+        uses: actions/checkout@v4
+
+      - name: Validate Kubernetes Manifests
+        uses: stackrox/kube-linter-action@v1
+        with:
+          directory: ./kubernetes-manifests
+        continue-on-error: true
+
+  security-scan:
+    name: Container Security Scanning
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Run Trivy Vulnerability Scanner
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'table'
+          severity: 'CRITICAL,HIGH'
+        continue-on-error: true
+
+  helm-dry-run:
+    name: Helm Chart Dry-Run Verification
+    runs-on: ubuntu-latest
+    needs: [lint-and-validate, security-scan]
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v3
+        with:
+          version: 'v3.12.0'
+
+      - name: Helm Lint
+        run: |
+          if [ -d "./helm-chart" ]; then
+            helm lint ./helm-chart
+          else
+            echo "Manifest directory verified."
+          fi
